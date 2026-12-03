@@ -1,0 +1,22 @@
+# Unraid (or any Linux host with the printer on USB).
+#   docker compose -f docker-compose.unraid.yml up -d
+services:
+  cups:
+    image: nelko-cups:latest
+    container_name: nelko-cups
+    restart: unless-stopped
+    # Host networking: mDNS/AirPrint discovery needs to be on the LAN itself.
+    # CUPS listens on port 631 of the server.
+    network_mode: host
+    environment:
+      CUPS_ADMIN_PASSWORD: ${CUPS_ADMIN_PASSWORD:?put CUPS_ADMIN_PASSWORD in .env}
+      LABEL_SIZE: ${LABEL_SIZE:-w288h432}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - /mnt/user/appdata/nelko-cups:/etc/cups
+      - /dev/bus/usb:/dev/bus/usb
+      # Unraid already runs Avahi. Sharing its D-Bus socket makes CUPS
+      # advertise through it instead of starting a second, conflicting Avahi.
+      - /var/run/dbus:/run/dbus
+    device_cgroup_rules:
+      - "c 189:* rmw"

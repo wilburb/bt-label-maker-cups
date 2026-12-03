@@ -1,0 +1,25 @@
+# Test setup for Docker Desktop on Windows (printer forwarded with usbipd-win).
+# For Unraid see docker-compose.unraid.yml and the README.
+services:
+  cups:
+    build: .
+    image: nelko-cups:latest
+    container_name: nelko-cups
+    restart: unless-stopped
+    ports:
+      - "631:631"
+    environment:
+      CUPS_ADMIN_PASSWORD: ${CUPS_ADMIN_PASSWORD:?put CUPS_ADMIN_PASSWORD in .env}
+      LABEL_SIZE: ${LABEL_SIZE:-w144h72}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - cups-config:/etc/cups
+      # The whole USB bus directory plus the cgroup rule below (USB character
+      # devices, major 189) lets the container open the printer whatever
+      # device number it gets, so re-plugging needs no container restart.
+      - /dev/bus/usb:/dev/bus/usb
+    device_cgroup_rules:
+      - "c 189:* rmw"
+
+volumes:
+  cups-config:
