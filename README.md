@@ -23,18 +23,28 @@ TSPL `BITMAP` command; no vendor code is in the image.
 |---|---|---|
 | `CUPS_ADMIN_PASSWORD` | none, required | Password for the web admin. The container refuses to start without it. |
 | `CUPS_ADMIN_USER` | `admin` | Web admin user name. |
-| `LABEL_SIZE` | unset (PPD default, 4 x 6 in) | Default label size, a PPD `PageSize` name: `50x25mm` fits Nelko's "2 x 1 in" roll (which measures 50 x 25 mm), `w144h72` is a true 2 x 1 in, `w288h432` is 4 x 6 in. `Custom.WIDTHxHEIGHT` in points also works. |
-| `QUEUE_DEFAULTS` | unset | Other default options, space separated, e.g. `ShiftX=P1 Darkness=10`. |
-| `QUEUE_NAME` | `Nelko_PL70e-BT` | CUPS queue name. |
+| `QUEUES` | unset | One queue per label roll, all on the same printer: `Name,PageSize[,Option=Choice ...]` entries separated by `;`. Example: `Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432`. The first is the default queue. |
+| `QUEUE_NAME`, `LABEL_SIZE`, `QUEUE_DEFAULTS` | `Nelko_PL70e-BT`, unset, unset | Used only without `QUEUES`: a single queue, its default label size and its other default options. |
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
 | `PRINTER_URI` | unset | Fixed device URI; turns off auto-detection. |
 | `AVAHI` | `auto` | `auto`, `internal` or `off`; see Discovery below. |
 | `CUPS_LOGLEVEL` | `warn` | Use `debug` to see the filter's messages in `docker logs`. |
 | `TZ` | `UTC` | Time zone. |
 
-`LABEL_SIZE` and `QUEUE_DEFAULTS` are applied when the queue is created and
+Label sizes are PPD `PageSize` names: `50x25mm` fits Nelko's "2 x 1 in" roll
+(which measures 50 x 25 mm), `w144h72` is a true 2 x 1 in, `w288h432` is
+4 x 6 in, and `Custom.WIDTHxHEIGHT` in points also works.
+
+Why one queue per roll: the label size and the image shift are defaults of a
+queue, and phones offer no way to change them. With a queue per roll, every
+device prints to "Nelko 2x1" or "Nelko 4x6" to match what is loaded. The
+printer cannot tell CUPS which roll is in it.
+
+The size and options in `QUEUES` are applied when a queue is created and
 again at every container start, so they win over changes made in the web
-admin. Leave them unset to manage defaults in the web admin instead.
+admin. Leave them out of an entry to manage that queue's defaults in the web
+admin instead. Queues removed from `QUEUES` are not deleted; delete them in
+the web admin.
 
 Driver options (web admin: Printers > the queue > Set Default Options, or
 `lp -o Name=Value` for one job):
@@ -85,7 +95,7 @@ history is not kept across container re-creation.
    docker run -d --name nelko-cups --restart unless-stopped \
      --network host \
      -e CUPS_ADMIN_PASSWORD='choose-one' \
-     -e LABEL_SIZE=w288h432 \
+     -e QUEUES='Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432' \
      -e TZ=America/New_York \
      -v /mnt/user/appdata/nelko-cups:/etc/cups \
      -v /dev/bus/usb:/dev/bus/usb \
@@ -114,21 +124,23 @@ history is not kept across container re-creation.
 
 ## Adding the printer on clients
 
-Replace `<server>` with the Unraid server's name or IP address. In every
-print dialog pick the label size that is loaded and "fit to page".
+Replace `<server>` with the Unraid server's name or IP address. Add both
+queues, print to the one that matches the loaded roll, and choose "fit to
+page" where the dialog offers it.
 
 - **iPhone / iPad:** in any app, Share > Print > Printer. It appears as
-  "Nelko PL70e-BT Label Printer @ <server>" (AirPrint); nothing to install.
+  "Nelko 2x1 @ <server>" and "Nelko 4x6 @ <server>" (AirPrint); nothing to
+  install. Pick the one that matches the roll in the printer.
 - **Mac:** System Settings > Printers & Scanners > Add Printer. Pick it in the
   Default tab and leave "Use" on AirPrint. Manually: IP tab, Address
-  `<server>:631`, Protocol IPP, Queue `printers/Nelko_PL70e-BT`.
+  `<server>:631`, Protocol IPP, Queue `printers/Nelko_2x1` (or `Nelko_4x6`).
 - **Android:** Settings > Connected devices > Connection preferences >
   Printing > Default Print Service; the printer is found on the same Wi-Fi.
   If it is not, install "Mopria Print Service" and add
-  `ipp://<server>:631/printers/Nelko_PL70e-BT` by hand.
+  `ipp://<server>:631/printers/Nelko_2x1` (or `Nelko_4x6`) by hand.
 - **Windows:** Settings > Bluetooth & devices > Printers & scanners > Add
   device. If it is not listed: "Add manually" > "Select a shared printer by
-  name" > `http://<server>:631/printers/Nelko_PL70e-BT`.
+  name" > `http://<server>:631/printers/Nelko_2x1` (or `Nelko_4x6`).
 
 ## Testing on Windows with Docker Desktop
 
@@ -154,7 +166,8 @@ Test labels from inside the container:
 
 ```sh
 docker exec nelko-cups /opt/nelko/test/print-test.sh "hello"
-docker exec nelko-cups sh -c '/opt/nelko/test/ruler-label.sh 144 72 A | lp -o ShiftX=0'
+docker exec -e QUEUE_NAME=Nelko_4x6 nelko-cups /opt/nelko/test/print-test.sh "hello"
+docker exec nelko-cups sh -c '/opt/nelko/test/ruler-label.sh 288 432 A | lp -d Nelko_4x6 -o ShiftX=0'
 ```
 
 `print-test.sh` prints a border 1 mm inside the label edge, three lines of
