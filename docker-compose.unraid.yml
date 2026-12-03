@@ -10,8 +10,7 @@ services:
     network_mode: host
     environment:
       CUPS_ADMIN_PASSWORD: ${CUPS_ADMIN_PASSWORD:?put CUPS_ADMIN_PASSWORD in .env}
-      LABEL_SIZE: ${LABEL_SIZE:-w288h432}
-      QUEUE_DEFAULTS: ${QUEUE_DEFAULTS:-}
+      QUEUES: ${QUEUES:-Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432}
       TZ: ${TZ:-UTC}
     volumes:
       - /mnt/user/appdata/nelko-cups:/etc/cups

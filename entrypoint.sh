@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts (optionally) D-Bus + Avahi, then cupsd, and keeps the print queue
+# Starts (optionally) D-Bus + Avahi, then cupsd, and keeps the print queues
 # in step with the USB printer.
 set -u
 
@@ -77,60 +77,87 @@ find_uri() {
 }
 
 queue_uri() {
-  lpstat -v "$QUEUE" 2>/dev/null | sed -n 's/^device for [^:]*: //p'
+  lpstat -v "$1" 2>/dev/null | sed -n 's/^device for [^:]*: //p'
 }
 
-# LABEL_SIZE and QUEUE_DEFAULTS (space separated Option=Choice pairs, for
-# example "ShiftX=P1.5 Darkness=10") become the queue's defaults. They are
-# applied when the queue is created and again at every container start, so
-# they win over changes made in the web admin. Leave them unset to manage the
-# defaults in the web admin instead.
+# ---- queue list -------------------------------------------------------------
+# QUEUES holds one entry per queue, separated by ";". Each entry is
+#   Name,PageSize[,Option=Choice ...]
+# for example  "Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432".
+# All queues print to the same printer; the first one is the default. Without
+# QUEUES there is one queue, from QUEUE_NAME, LABEL_SIZE and QUEUE_DEFAULTS.
+#
+# The size and options are the queue's defaults. They are applied when the
+# queue is created and again at every container start, so they win over
+# changes made in the web admin. Leave them out to manage defaults there.
+if [ -z "${QUEUES:-}" ]; then
+  QUEUES="${QUEUE},${LABEL_SIZE},${QUEUE_DEFAULTS}"
+  SINGLE_DESCRIPTION="$DESCRIPTION"
+fi
+IFS=';' read -r -a QUEUE_SPECS <<<"$QUEUES"
+
+# Prints lpadmin's -o arguments for one queue entry, one per line.
 default_args() {
-  local opt
-  [ -n "$LABEL_SIZE" ] && printf -- '-o
-PageSize=%s
-' "$LABEL_SIZE"
-  for opt in $QUEUE_DEFAULTS; do printf -- '-o
-%s
-' "$opt"; done
+  local size opts opt
+  IFS=',' read -r _ size opts <<<"$1"
+  [ -n "$size" ] && printf -- '-o\nPageSize=%s\n' "$size"
+  for opt in $opts; do printf -- '-o\n%s\n' "$opt"; done
 }
 
-# Creates the queue the first time the printer is seen, and repoints it if the
-# printer later shows up under a different URI.
-sync_queue() {
-  local uri current
+# Creates each queue the first time the printer is seen, and repoints it if
+# the printer later shows up under a different URI.
+sync_queues() {
+  local uri spec name current first=1
   local -a defaults
   uri="$(find_uri)"
   [ -n "$uri" ] || return 1
-  current="$(queue_uri)"
-  if [ -z "$current" ]; then
-    mapfile -t defaults < <(default_args)
-    log "Printer found at $uri: creating queue $QUEUE (${defaults[*]:-PPD defaults})."
-    lpadmin -p "$QUEUE" -E -v "$uri" -P "$PPD" -D "$DESCRIPTION" -L "$LOCATION"       -o printer-is-shared=true -o printer-error-policy=retry-job       "${defaults[@]}" || return 1
-    lpadmin -d "$QUEUE"
-  elif [ "$current" != "$uri" ]; then
-    log "Printer moved from $current to $uri: updating queue $QUEUE."
-    lpadmin -p "$QUEUE" -v "$uri"
-  fi
+  for spec in "${QUEUE_SPECS[@]}"; do
+    name="${spec%%,*}"
+    [ -n "$name" ] || continue
+    current="$(queue_uri "$name")"
+    if [ -z "$current" ]; then
+      mapfile -t defaults < <(default_args "$spec")
+      log "Printer found at $uri: creating queue $name (${defaults[*]:-PPD defaults})."
+      lpadmin -p "$name" -E -v "$uri" -P "$PPD" \
+        -D "${SINGLE_DESCRIPTION:-${name//_/ }}" -L "$LOCATION" \
+        -o printer-is-shared=true -o printer-error-policy=retry-job \
+        "${defaults[@]}" || return 1
+      [ "$first" = 1 ] && lpadmin -d "$name"
+    elif [ "$current" != "$uri" ]; then
+      log "Printer moved from $current to $uri: updating queue $name."
+      lpadmin -p "$name" -v "$uri"
+    fi
+    first=0
+  done
   return 0
 }
 
-# An existing queue (from the volume) gets the image's current PPD and the
+all_queues_exist() {
+  local spec
+  for spec in "${QUEUE_SPECS[@]}"; do
+    [ -z "${spec%%,*}" ] || [ -n "$(queue_uri "${spec%%,*}")" ] || return 1
+  done
+}
+
+# Existing queues (from the volume) get the image's current PPD and the
 # defaults from the environment.
-if [ -n "$(queue_uri)" ]; then
-  mapfile -t STARTUP_DEFAULTS < <(default_args)
-  log "Queue $QUEUE exists: refreshing its PPD (${STARTUP_DEFAULTS[*]:-keeping saved defaults})."
-  lpadmin -p "$QUEUE" -P "$PPD" "${STARTUP_DEFAULTS[@]}"
-fi
+for spec in "${QUEUE_SPECS[@]}"; do
+  name="${spec%%,*}"
+  if [ -n "$name" ] && [ -n "$(queue_uri "$name")" ]; then
+    mapfile -t STARTUP_DEFAULTS < <(default_args "$spec")
+    log "Queue $name exists: refreshing its PPD (${STARTUP_DEFAULTS[*]:-keeping saved defaults})."
+    lpadmin -p "$name" -P "$PPD" "${STARTUP_DEFAULTS[@]}"
+  fi
+done
 
 watch_printer() {
   local announced=0
   while kill -0 "$CUPSD_PID" 2>/dev/null; do
-    if [ -n "$(queue_uri)" ]; then
-      sync_queue
+    if all_queues_exist; then
+      sync_queues
       sleep 60
     else
-      if ! sync_queue && [ "$announced" = 0 ]; then
+      if ! sync_queues && [ "$announced" = 0 ]; then
         log "No USB printer matching '$MATCH' yet. Waiting for it to be plugged in or switched on."
         announced=1
       fi

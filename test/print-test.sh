@@ -1,8 +1,9 @@
 #!/bin/bash
-# Prints the test label on the queue at its current default label size.
-# Usage: print-test.sh ["tag text"] [extra lp options...]
+# Prints the test label on a queue at its current default label size.
+# Usage: [QUEUE_NAME=queue] print-test.sh ["tag text"] [extra lp options...]
+# Without QUEUE_NAME the default queue is used.
 set -eu
-QUEUE="${QUEUE_NAME:-Nelko_PL70e-BT}"
+QUEUE="${QUEUE_NAME:-$(lpstat -d | sed -n 's/^system default destination: //p')}"
 TAG="${1:-from container}"
 shift || true
 
