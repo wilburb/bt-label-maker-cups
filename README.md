@@ -17,6 +17,12 @@ network discovery, and a small TSPL driver that is compiled in the image.
 Nelko publishes no Linux driver. The driver here turns each page into one
 TSPL `BITMAP` command; no vendor code is in the image.
 
+iPhone workaround: current CUPS (2.4.20, and Debian's security updates that
+backport it) refuses any request whose language tag contains capital
+letters, and iOS sends `en-US`, so an iPhone can see the printer but not
+select it. `filter/langcase.c` is loaded into cupsd and makes that single
+check ignore case; the check itself still runs.
+
 ## Settings (environment variables)
 
 | Variable | Default | Meaning |
@@ -33,6 +39,7 @@ TSPL `BITMAP` command; no vendor code is in the image.
 | `CUPS_ALLOW` | `@LOCAL` | Who may print: space separated list of `@LOCAL` (the container's own subnets), addresses, networks such as `192.168.20.0/24`, or `all`. Add the other network here when phones or computers are on a different VLAN from the container. |
 | `CUPS_ADMIN_ALLOW` | `@LOCAL` | Who may reach the web admin pages (the login is still required). Same format. |
 | `AVAHI` | `auto` | `auto`, `internal` or `off`; see Discovery below. |
+| `CUPS_STRICT_LANGUAGE` | `0` | `1` turns off the iPhone workaround described under "The printer". |
 | `CUPS_LOGLEVEL` | `warn` | Use `debug` to see the filter's messages and every request (with the client address and result) in `docker logs`. |
 | `TZ` | `UTC` | Time zone. |
 

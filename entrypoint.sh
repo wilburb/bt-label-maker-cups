@@ -113,7 +113,14 @@ case "$AVAHI_MODE" in
 esac
 
 # ---- cupsd ------------------------------------------------------------------
-/usr/sbin/cupsd -f &
+# iPhones send the language tag "en-US"; current CUPS only accepts lowercase
+# and refuses the request. langcase.so makes that one check ignore case (see
+# filter/langcase.c). CUPS_STRICT_LANGUAGE=1 turns the workaround off.
+if [ "${CUPS_STRICT_LANGUAGE:-0}" = "1" ]; then
+  /usr/sbin/cupsd -f &
+else
+  LD_PRELOAD=/opt/nelko/langcase.so /usr/sbin/cupsd -f &
+fi
 CUPSD_PID=$!
 trap 'kill -TERM "$CUPSD_PID" 2>/dev/null' TERM INT
 

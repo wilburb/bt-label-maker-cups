@@ -5,6 +5,8 @@ RUN apt-get update \
 COPY filter/rastertotspl.c /src/rastertotspl.c
 RUN gcc -O2 -Wall -Wextra -Wno-deprecated-declarations -o /src/rastertotspl /src/rastertotspl.c \
       $(cups-config --image --libs)
+COPY filter/langcase.c /src/langcase.c
+RUN gcc -O2 -Wall -Wextra -shared -fPIC -o /src/langcase.so /src/langcase.c -ldl
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -22,6 +24,7 @@ RUN apt-get update \
  && mkdir -p /opt/nelko /usr/share/ppd/nelko
 
 COPY --from=build /src/rastertotspl /usr/lib/cups/filter/rastertotspl
+COPY --from=build /src/langcase.so /opt/nelko/langcase.so
 COPY ppd/nelko-pl70e-bt.ppd /usr/share/ppd/nelko/nelko-pl70e-bt.ppd
 COPY config/cupsd.conf /opt/nelko/cupsd.conf
 COPY test/ /opt/nelko/test/
