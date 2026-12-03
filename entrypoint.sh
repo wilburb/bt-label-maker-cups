@@ -6,7 +6,8 @@ set -u
 QUEUE="${QUEUE_NAME:-Nelko_PL70e-BT}"
 DESCRIPTION="${QUEUE_DESCRIPTION:-Nelko PL70e-BT Label Printer}"
 LOCATION="${QUEUE_LOCATION:-}"
-LABEL_SIZE="${LABEL_SIZE:-w288h432}"
+LABEL_SIZE="${LABEL_SIZE:-}"
+QUEUE_DEFAULTS="${QUEUE_DEFAULTS:-}"
 MATCH="${PRINTER_MATCH:-PL70}"
 FIXED_URI="${PRINTER_URI:-}"
 ADMIN_USER="${CUPS_ADMIN_USER:-admin}"
@@ -79,19 +80,33 @@ queue_uri() {
   lpstat -v "$QUEUE" 2>/dev/null | sed -n 's/^device for [^:]*: //p'
 }
 
+# LABEL_SIZE and QUEUE_DEFAULTS (space separated Option=Choice pairs, for
+# example "ShiftX=P1.5 Darkness=10") become the queue's defaults. They are
+# applied when the queue is created and again at every container start, so
+# they win over changes made in the web admin. Leave them unset to manage the
+# defaults in the web admin instead.
+default_args() {
+  local opt
+  [ -n "$LABEL_SIZE" ] && printf -- '-o
+PageSize=%s
+' "$LABEL_SIZE"
+  for opt in $QUEUE_DEFAULTS; do printf -- '-o
+%s
+' "$opt"; done
+}
+
 # Creates the queue the first time the printer is seen, and repoints it if the
-# printer later shows up under a different URI. Defaults (label size and so
-# on) are only set at creation, so changes made in the web admin persist.
+# printer later shows up under a different URI.
 sync_queue() {
   local uri current
+  local -a defaults
   uri="$(find_uri)"
   [ -n "$uri" ] || return 1
   current="$(queue_uri)"
   if [ -z "$current" ]; then
-    log "Printer found at $uri: creating queue $QUEUE (label size $LABEL_SIZE)."
-    lpadmin -p "$QUEUE" -E -v "$uri" -P "$PPD" -D "$DESCRIPTION" -L "$LOCATION" \
-      -o printer-is-shared=true -o printer-error-policy=retry-job \
-      -o "PageSize=$LABEL_SIZE" || return 1
+    mapfile -t defaults < <(default_args)
+    log "Printer found at $uri: creating queue $QUEUE (${defaults[*]:-PPD defaults})."
+    lpadmin -p "$QUEUE" -E -v "$uri" -P "$PPD" -D "$DESCRIPTION" -L "$LOCATION"       -o printer-is-shared=true -o printer-error-policy=retry-job       "${defaults[@]}" || return 1
     lpadmin -d "$QUEUE"
   elif [ "$current" != "$uri" ]; then
     log "Printer moved from $current to $uri: updating queue $QUEUE."
@@ -99,6 +114,14 @@ sync_queue() {
   fi
   return 0
 }
+
+# An existing queue (from the volume) gets the image's current PPD and the
+# defaults from the environment.
+if [ -n "$(queue_uri)" ]; then
+  mapfile -t STARTUP_DEFAULTS < <(default_args)
+  log "Queue $QUEUE exists: refreshing its PPD (${STARTUP_DEFAULTS[*]:-keeping saved defaults})."
+  lpadmin -p "$QUEUE" -P "$PPD" "${STARTUP_DEFAULTS[@]}"
+fi
 
 watch_printer() {
   local announced=0

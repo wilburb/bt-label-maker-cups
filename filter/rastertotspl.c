@@ -11,7 +11,7 @@
  *   LabelType  Gap2 | Gap3 | Continuous | BlackMark
  *   Halftone   Threshold | Dither
  *   Rotate     Off | On             -> DIRECTION 0 / 1
- *   ShiftX, ShiftY  M6..M1, 0, P1..P6 (mm; moves the image on the label)
+ *   ShiftX, ShiftY  M4..M0.5, 0, P0.5..P4 (mm; moves the image on the label)
  */
 
 #include <cups/cups.h>
@@ -41,15 +41,15 @@ static const char *choice(ppd_file_t *ppd, const char *keyword, const char *def)
   return c ? c->choice : def;
 }
 
-/* "M3" -> -3 mm, "P2" -> +2 mm, anything else -> 0; returned in dots. */
+/* "M1.5" -> -1.5 mm, "P2" -> +2 mm, anything else -> 0; returned in dots. */
 static int shift_dots(const char *value, unsigned dpi)
 {
-  int mm;
+  double mm;
 
   if (!value || (value[0] != 'M' && value[0] != 'P'))
     return 0;
-  mm = atoi(value + 1);
-  if (mm < 0 || mm > 20)
+  mm = atof(value + 1);
+  if (mm < 0.0 || mm > 20.0)
     return 0;
   if (value[0] == 'M')
     mm = -mm;
@@ -99,7 +99,7 @@ int main(int argc, char *argv[])
 
   while (!canceled && cupsRasterReadHeader2(ras, &h)) {
     unsigned width = h.cupsWidth, height = h.cupsHeight;
-    unsigned wbytes = (width + 7) / 8, x, y;
+    unsigned inbytes = (width + 7) / 8, wbytes, outwidth, x, y;
     unsigned dpi_x = h.HWResolution[0] ? h.HWResolution[0] : 203;
     unsigned dpi_y = h.HWResolution[1] ? h.HWResolution[1] : 203;
     int dx = shift_dots(choice(ppd, "ShiftX", "0"), dpi_x);
@@ -107,6 +107,13 @@ int main(int argc, char *argv[])
     int ink_is_set = h.cupsColorSpace == CUPS_CSPACE_K; /* else W/SW: 0 = black */
     int dither = !strcmp(halftone, "Dither") && h.cupsBitsPerPixel == 8;
     unsigned copies = h.NumCopies ? h.NumCopies : 1;
+
+    /*
+     * A shift to the right widens the print area (SIZE and BITMAP) instead of
+     * pushing the right-hand edge of the image out of it.
+     */
+    outwidth = width + (dx > 0 ? (unsigned)dx : 0);
+    wbytes = (outwidth + 7) / 8;
     unsigned char *line, *out;
     int *err_cur = NULL, *err_next = NULL;
 
@@ -115,7 +122,7 @@ int main(int argc, char *argv[])
     if ((h.cupsBitsPerPixel != 1 && h.cupsBitsPerPixel != 8) ||
         h.cupsNumColors != 1 || width == 0 || height == 0 ||
         width > MAX_WIDTH || height > MAX_HEIGHT || h.cupsBytesPerLine == 0 ||
-        h.cupsBytesPerLine < (h.cupsBitsPerPixel == 8 ? width : wbytes)) {
+        h.cupsBytesPerLine < (h.cupsBitsPerPixel == 8 ? width : inbytes)) {
       fprintf(stderr, "ERROR: Unsupported raster page (%ux%u, %u bpp, %u colours)\n",
               width, height, h.cupsBitsPerPixel, h.cupsNumColors);
       status = 1;
@@ -176,14 +183,14 @@ int main(int argc, char *argv[])
         if (!black)
           continue;
         tx = (int)x + dx;
-        if (tx < 0 || tx >= (int)width || ty < 0 || ty >= (int)height)
+        if (tx < 0 || tx >= (int)outwidth || ty < 0 || ty >= (int)height)
           continue;
         out[(size_t)ty * wbytes + (tx >> 3)] &= (unsigned char)~(0x80 >> (tx & 7));
       }
     }
 
     if (!status && !canceled) {
-      printf("SIZE %.1f mm,%.1f mm\r\n", width * 25.4 / dpi_x, height * 25.4 / dpi_y);
+      printf("SIZE %.1f mm,%.1f mm\r\n", outwidth * 25.4 / dpi_x, height * 25.4 / dpi_y);
       if (!strcmp(label, "Continuous"))
         fputs("GAP 0 mm,0 mm\r\n", stdout);
       else if (!strcmp(label, "BlackMark"))

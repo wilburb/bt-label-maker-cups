@@ -11,6 +11,7 @@ services:
     environment:
       CUPS_ADMIN_PASSWORD: ${CUPS_ADMIN_PASSWORD:?put CUPS_ADMIN_PASSWORD in .env}
       LABEL_SIZE: ${LABEL_SIZE:-w144h72}
+      QUEUE_DEFAULTS: ${QUEUE_DEFAULTS:-}
       TZ: ${TZ:-UTC}
     volumes:
       - cups-config:/etc/cups
