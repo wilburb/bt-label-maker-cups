@@ -163,6 +163,32 @@ default_args() {
   for opt in $opts; do printf -- '-o\n%s\n' "$opt"; done
 }
 
+# Writes the PPD for one queue entry and prints its path. A queue with a
+# label size from the PPD's list gets a PPD that offers only that size, so
+# phones and computers have nothing else to pick (iOS otherwise prefers
+# 4 x 6 whenever it is on offer). QUEUE_ALL_SIZES=1 keeps the full list, as
+# does an entry without a size or with a Custom.WxH size.
+queue_ppd() {
+  local name size out
+  IFS=',' read -r name size _ <<<"$1"
+  if [ "${QUEUE_ALL_SIZES:-0}" = "1" ] || [ -z "$size" ] ||
+     ! grep -q "^\*PageSize ${size}/" "$PPD"; then
+    echo "$PPD"
+    return
+  fi
+  out="/tmp/${name}.ppd"
+  awk -v size="$size" '
+    /^\*(PageSize|PageRegion|ImageableArea|PaperDimension) / {
+      key = $2; sub(/\/.*/, "", key); sub(/:$/, "", key)
+      if (key != size) next
+    }
+    /^\*Default(PageSize|PageRegion|ImageableArea|PaperDimension):/ { print $1 " " size; next }
+    /^\*(VariablePaperSize|MaxMediaWidth|MaxMediaHeight|CustomPageSize|ParamCustomPageSize)/ { next }
+    { print }
+  ' "$PPD" > "$out"
+  echo "$out"
+}
+
 # Creates each queue the first time the printer is seen, and repoints it if
 # the printer later shows up under a different URI.
 sync_queues() {
@@ -177,7 +203,7 @@ sync_queues() {
     if [ -z "$current" ]; then
       mapfile -t defaults < <(default_args "$spec")
       log "Printer found at $uri: creating queue $name (${defaults[*]:-PPD defaults})."
-      lpadmin -p "$name" -E -v "$uri" -P "$PPD" \
+      lpadmin -p "$name" -E -v "$uri" -P "$(queue_ppd "$spec")" \
         -D "${SINGLE_DESCRIPTION:-${name//_/ }}" -L "$LOCATION" \
         -o printer-is-shared=true -o printer-error-policy=retry-job \
         "${defaults[@]}" || return 1
@@ -205,7 +231,7 @@ for spec in "${QUEUE_SPECS[@]}"; do
   if [ -n "$name" ] && [ -n "$(queue_uri "$name")" ]; then
     mapfile -t STARTUP_DEFAULTS < <(default_args "$spec")
     log "Queue $name exists: refreshing its PPD (${STARTUP_DEFAULTS[*]:-keeping saved defaults})."
-    lpadmin -p "$name" -P "$PPD" "${STARTUP_DEFAULTS[@]}"
+    lpadmin -p "$name" -P "$(queue_ppd "$spec")" "${STARTUP_DEFAULTS[@]}"
   fi
 done
 

@@ -30,6 +30,7 @@ check ignore case; the check itself still runs.
 | `CUPS_ADMIN_PASSWORD` | none, required | Password for the web admin. The container refuses to start without it. |
 | `CUPS_ADMIN_USER` | `admin` | Web admin user name. |
 | `QUEUES` | unset | One queue per label roll, all on the same printer: `Name,PageSize[,Option=Choice ...]` entries separated by `;`. Example: `Nelko_2x1,50x25mm,ShiftX=P0.25;Nelko_4x6,w288h432,ShiftX=P0.25 ShiftY=M0.75`. The first is the default queue. |
+| `QUEUE_ALL_SIZES` | `0` | A queue that names a label size offers only that size to clients, so a phone cannot pick another (iOS prefers 4 x 6 whenever it is offered). `1` makes every queue offer the full list again. |
 | `QUEUE_NAME`, `LABEL_SIZE`, `QUEUE_DEFAULTS` | `Nelko_PL70e-BT`, unset, unset | Used only without `QUEUES`: a single queue, its default label size and its other default options. |
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
 | `PRINTER_USB_ID` | `09c6:0426` | USB vendor:product ID, used only for the "printer not found" messages in the log. |
