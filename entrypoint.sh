@@ -62,6 +62,12 @@ mkdir -p /run/cups
 # AVAHI=internal  always run them in the container
 # AVAHI=off       no advertising
 AVAHI_MODE="${AVAHI:-auto}"
+
+# The host name Avahi currently answers for, e.g. "nelko-cups.local".
+avahi_fqdn() {
+  dbus-send --system --print-reply --dest=org.freedesktop.Avahi / \
+    org.freedesktop.Avahi.Server.GetHostNameFqdn 2>/dev/null | sed -n 's/.*string "\(.*\)"/\1/p'
+}
 if [ "$AVAHI_MODE" = "auto" ]; then
   # Only a D-Bus directory mounted from the host counts. A socket file alone
   # may be a leftover from this container's own D-Bus before a restart.
@@ -78,8 +84,30 @@ case "$AVAHI_MODE" in
     log "Starting D-Bus and Avahi inside the container."
     mkdir -p /run/dbus
     rm -f /run/dbus/pid /run/dbus/system_bus_socket /run/avahi-daemon/pid
+    # IPv6 announcements are off unless AVAHI_IPV6=yes: with both protocols
+    # active, a network that echoes mDNS back (an mDNS repeater between
+    # VLANs, some switches and access points) makes Avahi believe another
+    # host has its name, and it renames itself over and over.
+    if [ "${AVAHI_IPV6:-no}" = "yes" ]; then V6=yes; else V6=no; fi
+    sed -i -e "s/^#\?use-ipv6=.*/use-ipv6=$V6/" \
+           -e "s/^#\?publish-aaaa-on-ipv4=.*/publish-aaaa-on-ipv4=$V6/" \
+           -e "s/^#\?publish-a-on-ipv6=.*/publish-a-on-ipv6=no/" /etc/avahi/avahi-daemon.conf
+    if [ -n "${AVAHI_HOSTNAME:-}" ]; then
+      sed -i "s/^#\?host-name=.*/host-name=${AVAHI_HOSTNAME}/" /etc/avahi/avahi-daemon.conf
+    fi
     dbus-daemon --system --fork
-    avahi-daemon --daemonize --no-chroot || log "WARNING: avahi-daemon did not start; no network discovery." ;;
+    # Not daemonized, so Avahi's own messages (name conflicts included) land
+    # in the container log.
+    avahi-daemon --no-chroot 2>&1 | sed -u 's/^/[avahi] /' &
+    for _ in $(seq 1 20); do
+      [ -n "$(avahi_fqdn)" ] && break
+      sleep 0.5
+    done
+    if [ -n "$(avahi_fqdn)" ]; then
+      log "Avahi is running as $(avahi_fqdn) (IPv6 announcements: $V6)."
+    else
+      log "WARNING: avahi-daemon did not start; no network discovery."
+    fi ;;
   *)
     log "Network discovery is off (AVAHI=${AVAHI_MODE})." ;;
 esac
@@ -224,6 +252,25 @@ watch_printer() {
   done
 }
 watch_printer &
+
+# CUPS points its printers at the host name Avahi had when CUPS started. If
+# Avahi renames itself afterwards (a name conflict on the network), those
+# printers stop resolving and clients can see them but not use them. Notice
+# the rename and make CUPS register them again under the current name.
+watch_avahi() {
+  local last cur
+  last="$(avahi_fqdn)"
+  while kill -0 "$CUPSD_PID" 2>/dev/null; do
+    sleep 15
+    cur="$(avahi_fqdn)"
+    if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
+      log "Avahi's host name changed from ${last:-unknown} to $cur (something on the network answered for the old name). Registering the printers again."
+      kill -HUP "$CUPSD_PID"
+      last="$cur"
+    fi
+  done
+}
+[ "$AVAHI_MODE" = "off" ] || watch_avahi &
 
 wait "$CUPSD_PID"
 STATUS=$?

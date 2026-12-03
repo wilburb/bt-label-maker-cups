@@ -28,6 +28,8 @@ TSPL `BITMAP` command; no vendor code is in the image.
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
 | `PRINTER_USB_ID` | `09c6:0426` | USB vendor:product ID, used only for the "printer not found" messages in the log. |
 | `PRINTER_URI` | unset | Fixed device URI; turns off auto-detection. |
+| `AVAHI_HOSTNAME` | the container's host name | Name the printers are announced under (`<name>.local`, and "Nelko 2x1 @ <name>" on clients). Only when Avahi runs in the container. |
+| `AVAHI_IPV6` | `no` | `yes` also announces over IPv6. Off by default because it can send Avahi into a renaming loop on networks that echo mDNS, after which clients see the printers but cannot select them. |
 | `CUPS_ALLOW` | `@LOCAL` | Who may print: space separated list of `@LOCAL` (the container's own subnets), addresses, networks such as `192.168.20.0/24`, or `all`. Add the other network here when phones or computers are on a different VLAN from the container. |
 | `CUPS_ADMIN_ALLOW` | `@LOCAL` | Who may reach the web admin pages (the login is still required). Same format. |
 | `AVAHI` | `auto` | `auto`, `internal` or `off`; see Discovery below. |
