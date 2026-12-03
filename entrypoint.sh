@@ -57,13 +57,19 @@ chown root:lp /etc/cups/cupsd.conf && chmod 640 /etc/cups/cupsd.conf
 mkdir -p /run/cups
 
 # ---- DNS-SD (AirPrint / network discovery) ----------------------------------
-# AVAHI=auto      use the host's Avahi if its D-Bus socket is mounted at
-#                 /run/dbus, otherwise run D-Bus and Avahi in the container
+# AVAHI=auto      use the host's Avahi if the host's D-Bus directory is mounted
+#                 at /run/dbus, otherwise run D-Bus and Avahi in the container
 # AVAHI=internal  always run them in the container
 # AVAHI=off       no advertising
 AVAHI_MODE="${AVAHI:-auto}"
 if [ "$AVAHI_MODE" = "auto" ]; then
-  if [ -S /run/dbus/system_bus_socket ]; then AVAHI_MODE=host; else AVAHI_MODE=internal; fi
+  # Only a D-Bus directory mounted from the host counts. A socket file alone
+  # may be a leftover from this container's own D-Bus before a restart.
+  if grep -q ' /run/dbus ' /proc/self/mountinfo && [ -S /run/dbus/system_bus_socket ]; then
+    AVAHI_MODE=host
+  else
+    AVAHI_MODE=internal
+  fi
 fi
 case "$AVAHI_MODE" in
   host)
@@ -71,7 +77,7 @@ case "$AVAHI_MODE" in
   internal)
     log "Starting D-Bus and Avahi inside the container."
     mkdir -p /run/dbus
-    rm -f /run/dbus/pid /run/avahi-daemon/pid
+    rm -f /run/dbus/pid /run/dbus/system_bus_socket /run/avahi-daemon/pid
     dbus-daemon --system --fork
     avahi-daemon --daemonize --no-chroot || log "WARNING: avahi-daemon did not start; no network discovery." ;;
   *)
