@@ -83,7 +83,7 @@ queue_uri() {
 # ---- queue list -------------------------------------------------------------
 # QUEUES holds one entry per queue, separated by ";". Each entry is
 #   Name,PageSize[,Option=Choice ...]
-# for example  "Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432".
+# for example  "Nelko_2x1,50x25mm,ShiftX=P0.25;Nelko_4x6,w288h432,ShiftX=P0.25 ShiftY=M0.75".
 # All queues print to the same printer; the first one is the default. Without
 # QUEUES there is one queue, from QUEUE_NAME, LABEL_SIZE and QUEUE_DEFAULTS.
 #

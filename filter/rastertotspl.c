@@ -11,7 +11,7 @@
  *   LabelType  Gap2 | Gap3 | Continuous | BlackMark
  *   Halftone   Threshold | Dither
  *   Rotate     Off | On             -> DIRECTION 0 / 1
- *   ShiftX, ShiftY  M4..M0.5, 0, P0.5..P4 (mm; moves the image right / down)
+ *   ShiftX, ShiftY  M3..M0.25, 0, P0.25..P3 (mm; moves the image right / down)
  */
 
 #include <cups/cups.h>
@@ -24,7 +24,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#define MAX_WIDTH   2048   /* dots; the head is 864 dots wide */
+#define MAX_WIDTH   2048   /* dots */
+#define HEAD_WIDTH_MM 108.0 /* print head: 864 dots at 203 dpi */
 #define MAX_HEIGHT  24000  /* dots; about 3 m at 203 dpi */
 
 static volatile sig_atomic_t canceled = 0;
@@ -110,13 +111,17 @@ int main(int argc, char *argv[])
     unsigned copies = h.NumCopies ? h.NumCopies : 1;
 
     /*
-     * The printer centres the SIZE width on the print head. Moving the image
-     * sideways by dx therefore means adding 2*dx of blank print area on the
-     * side it moves away from: the area grows by 2*dx, its centre stays put,
-     * and the image ends up dx off centre. Nothing is cropped.
+     * The printer centres the SIZE width on its print head, but only in
+     * whole-byte (1 mm) steps, so a print area as wide as the label lands up
+     * to 1 mm off and cannot be nudged precisely. Instead every page is sent
+     * as a bitmap the full width of the head, which the printer has nothing
+     * to centre, and the label image is placed inside it: centred, then moved
+     * by ShiftX. Parts pushed past either end of the head are cropped.
      */
-    xoff = dx > 0 ? 2 * dx : 0;
-    outwidth = width + 2 * (unsigned)abs(dx);
+    outwidth = (unsigned)(HEAD_WIDTH_MM * dpi_x / 25.4 / 8.0 + 0.5) * 8;
+    if (outwidth < width)
+      outwidth = (width + 7) / 8 * 8;
+    xoff = ((int)outwidth - (int)width) / 2 + dx;
     wbytes = (outwidth + 7) / 8;
     unsigned char *line, *out;
     int *err_cur = NULL, *err_next = NULL;
@@ -195,6 +200,7 @@ int main(int argc, char *argv[])
 
     if (!status && !canceled) {
       printf("SIZE %.1f mm,%.1f mm\r\n", outwidth * 25.4 / dpi_x, height * 25.4 / dpi_y);
+      fprintf(stderr, "DEBUG: rastertotspl: image at dot %d of %u\n", xoff, outwidth);
       if (!strcmp(label, "Continuous"))
         fputs("GAP 0 mm,0 mm\r\n", stdout);
       else if (!strcmp(label, "BlackMark"))

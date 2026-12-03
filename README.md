@@ -23,7 +23,7 @@ TSPL `BITMAP` command; no vendor code is in the image.
 |---|---|---|
 | `CUPS_ADMIN_PASSWORD` | none, required | Password for the web admin. The container refuses to start without it. |
 | `CUPS_ADMIN_USER` | `admin` | Web admin user name. |
-| `QUEUES` | unset | One queue per label roll, all on the same printer: `Name,PageSize[,Option=Choice ...]` entries separated by `;`. Example: `Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432`. The first is the default queue. |
+| `QUEUES` | unset | One queue per label roll, all on the same printer: `Name,PageSize[,Option=Choice ...]` entries separated by `;`. Example: `Nelko_2x1,50x25mm,ShiftX=P0.25;Nelko_4x6,w288h432,ShiftX=P0.25 ShiftY=M0.75`. The first is the default queue. |
 | `QUEUE_NAME`, `LABEL_SIZE`, `QUEUE_DEFAULTS` | `Nelko_PL70e-BT`, unset, unset | Used only without `QUEUES`: a single queue, its default label size and its other default options. |
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
 | `PRINTER_URI` | unset | Fixed device URI; turns off auto-detection. |
@@ -57,7 +57,7 @@ Driver options (web admin: Printers > the queue > Set Default Options, or
 | `PrintSpeed` | `Default`, `2` to `6` in/sec (default `4`) |
 | `Halftone` | `Threshold` (default; crisp text and barcodes), `Dither` (photos) |
 | `Rotate` | `Off`, `On` (180 degrees) |
-| `ShiftX`, `ShiftY` | `M4` to `P4` in 0.5 mm steps: move the image right / down |
+| `ShiftX`, `ShiftY` | `M3` to `P3` in 0.25 mm steps: move the image right / down |
 
 ## What is stored where
 
@@ -95,7 +95,7 @@ history is not kept across container re-creation.
    docker run -d --name nelko-cups --restart unless-stopped \
      --network host \
      -e CUPS_ADMIN_PASSWORD='choose-one' \
-     -e QUEUES='Nelko_2x1,50x25mm,ShiftX=P1;Nelko_4x6,w288h432' \
+     -e QUEUES='Nelko_2x1,50x25mm,ShiftX=P0.25;Nelko_4x6,w288h432,ShiftX=P0.25 ShiftY=M0.75' \
      -e TZ=America/New_York \
      -v /mnt/user/appdata/nelko-cups:/etc/cups \
      -v /dev/bus/usb:/dev/bus/usb \
