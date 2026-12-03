@@ -2,7 +2,7 @@
 #   docker compose -f docker-compose.unraid.yml up -d
 services:
   cups:
-    image: nelko-cups:latest
+    image: wilburb/nelko-cups:latest
     container_name: nelko-cups
     restart: unless-stopped
     # Host networking: mDNS/AirPrint discovery needs to be on the LAN itself.

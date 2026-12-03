@@ -71,10 +71,10 @@ history is not kept across container re-creation.
 
 ## Running on Unraid
 
-1. **Get the image onto the server.** Nothing is published to a registry.
-   On the build machine: `docker save nelko-cups:latest -o nelko-cups.tar`.
-   Copy the file to the server, then `docker load -i nelko-cups.tar`.
-   (Or copy this repository to the server and `docker build -t nelko-cups .`)
+1. **Get the image.** It is on Docker Hub as `wilburb/nelko-cups`; Unraid
+   pulls it when the container is created. To build it yourself instead,
+   copy this repository to the server and run
+   `docker build -t wilburb/nelko-cups .`
 2. **Plug the printer into the server** and check it is seen:
    `lsusb | grep 09c6` should show `09c6:0426`.
 3. **Start it**, either with compose
@@ -91,10 +91,11 @@ history is not kept across container re-creation.
      -v /dev/bus/usb:/dev/bus/usb \
      -v /var/run/dbus:/run/dbus \
      --device-cgroup-rule='c 189:* rmw' \
-     nelko-cups:latest
+     wilburb/nelko-cups:latest
    ```
 
-   In the Unraid "Add Container" form that is: Network Type `Host`; three
+   In the Unraid "Add Container" form that is: Repository
+   `wilburb/nelko-cups:latest`; Network Type `Host`; three
    Path mappings as above; the variables; and
    `--device-cgroup-rule='c 189:* rmw'` in Extra Parameters (Advanced View).
 
