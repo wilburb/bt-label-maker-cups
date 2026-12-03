@@ -26,6 +26,7 @@ TSPL `BITMAP` command; no vendor code is in the image.
 | `QUEUES` | unset | One queue per label roll, all on the same printer: `Name,PageSize[,Option=Choice ...]` entries separated by `;`. Example: `Nelko_2x1,50x25mm,ShiftX=P0.25;Nelko_4x6,w288h432,ShiftX=P0.25 ShiftY=M0.75`. The first is the default queue. |
 | `QUEUE_NAME`, `LABEL_SIZE`, `QUEUE_DEFAULTS` | `Nelko_PL70e-BT`, unset, unset | Used only without `QUEUES`: a single queue, its default label size and its other default options. |
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
+| `PRINTER_USB_ID` | `09c6:0426` | USB vendor:product ID, used only for the "printer not found" messages in the log. |
 | `PRINTER_URI` | unset | Fixed device URI; turns off auto-detection. |
 | `AVAHI` | `auto` | `auto`, `internal` or `off`; see Discovery below. |
 | `CUPS_LOGLEVEL` | `warn` | Use `debug` to see the filter's messages in `docker logs`. |
@@ -66,18 +67,41 @@ and default options, and the TLS certificate. `cupsd.conf` in it is rewritten
 from the image at every start (set `CUPS_KEEP_CONF=1` to keep your own). Job
 history is not kept across container re-creation.
 
-## Unplugging, power-cycling, late power-on
+## USB access: two ways
 
-- The container gets the whole `/dev/bus/usb` directory plus a cgroup rule
-  for USB character devices (`c 189:* rmw`) instead of one `--device` node.
-  A re-plugged printer gets a new device number; with a single `--device`
-  mapping the container would lose it, with this it does not.
-- The CUPS USB backend looks the printer up by its URI (model and serial)
-  for every job, so nothing in the queue depends on the device number.
-- The queue's error policy is `retry-job`: a job sent while the printer is
-  off waits and is retried every 15 seconds instead of stopping the queue.
-- If the printer is absent when the container first starts, the entrypoint
-  keeps looking every 5 seconds and creates the queue when it appears.
+| | Whole USB bus | Printer only |
+|---|---|---|
+| Path | `/dev/bus/usb` to `/dev/bus/usb` | none |
+| Extra Parameters | `--device-cgroup-rule='c 189:* rmw'` | `--device=/dev/bus/usb/BBB/DDD` |
+| Container can open | every USB device on the server | only the printer |
+| Printer re-plugged or power-cycled | keeps working | stops until `DDD` is updated |
+| Server rebooted | keeps working | may need `DDD` updated |
+
+`BBB` and `DDD` come from `lsusb -d 09c6:0426` on the server:
+`Bus 001 Device 005` means `/dev/bus/usb/001/005`. A USB device gets a new
+device number each time it is plugged in or powered on, which is why the
+printer-only route needs updating then.
+
+In both modes:
+
+- A job sent while the printer is unreachable waits in the queue and is
+  retried every 15 seconds (error policy `retry-job`); the queue is not
+  stopped.
+- If the printer is absent when the container first starts, the queues are
+  created as soon as it appears.
+- The container checks the printer every minute and writes to its log when
+  it cannot reach it, once per change, with what to do:
+
+  ```
+  [entrypoint] PRINTER NOT REACHABLE: it is on the server at /dev/bus/usb/001/007, but the container was not given that device.
+  [entrypoint]   Fix: set the container's Extra Parameters to   --device=/dev/bus/usb/001/007   and apply (the container restarts).
+  [entrypoint]   To confirm on the server:  lsusb -d 09c6:0426   ("Bus BBB Device DDD" means /dev/bus/usb/BBB/DDD)
+  ```
+
+  or `PRINTER NOT FOUND` when the server does not see the printer at all
+  (switched off or unplugged). `Printer is connected` is logged when it is
+  back. The path in the message is read from the server's device list, so
+  it can be pasted as it is.
 
 ## Running on Unraid
 
@@ -108,6 +132,7 @@ history is not kept across container re-creation.
    `wilburb/nelko-cups:latest`; Network Type `Host`; three
    Path mappings as above; the variables; and
    `--device-cgroup-rule='c 189:* rmw'` in Extra Parameters (Advanced View).
+   For printer-only access see "USB access" above.
 
 - **Network mode: host.** Discovery (mDNS) only works on the LAN itself.
 - **Port:** 631/tcp on the server's address (IPP printing and the web admin).

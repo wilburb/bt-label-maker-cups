@@ -20,3 +20,8 @@ services:
       - /var/run/dbus:/run/dbus
     device_cgroup_rules:
       - "c 189:* rmw"
+    # Printer-only alternative: remove the /dev/bus/usb volume and the
+    # device_cgroup_rules above, and use this instead (path from
+    # "lsusb -d 09c6:0426"; it changes when the printer is re-plugged):
+    # devices:
+    #   - /dev/bus/usb/001/005

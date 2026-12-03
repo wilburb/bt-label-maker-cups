@@ -9,6 +9,8 @@ LOCATION="${QUEUE_LOCATION:-}"
 LABEL_SIZE="${LABEL_SIZE:-}"
 QUEUE_DEFAULTS="${QUEUE_DEFAULTS:-}"
 MATCH="${PRINTER_MATCH:-PL70}"
+USB_ID="${PRINTER_USB_ID:-09c6:0426}"
+USB_SYSFS="${USB_SYSFS:-/sys/bus/usb/devices}"
 FIXED_URI="${PRINTER_URI:-}"
 ADMIN_USER="${CUPS_ADMIN_USER:-admin}"
 PPD=/usr/share/ppd/nelko/nelko-pl70e-bt.ppd
@@ -150,18 +152,52 @@ for spec in "${QUEUE_SPECS[@]}"; do
   fi
 done
 
+# Explains why the printer cannot be reached and what to do about it. The
+# server's USB devices are listed in /sys even when the container has not
+# been given access to them, so the exact device path can be named.
+diagnose_usb() {
+  local vid="${USB_ID%%:*}" pid="${USB_ID##*:}" d node found=""
+  for d in "$USB_SYSFS"/*; do
+    [ -r "$d/idVendor" ] && [ -r "$d/idProduct" ] || continue
+    [ "$(cat "$d/idVendor")" = "$vid" ] && [ "$(cat "$d/idProduct")" = "$pid" ] || continue
+    node="$(printf '/dev/bus/usb/%03d/%03d' "$(cat "$d/busnum")" "$(cat "$d/devnum")")"
+    found=1
+    if [ -c "$node" ]; then
+      echo "PRINTER NOT REACHABLE: it is at $node and the container has that device, but CUPS cannot open it."
+      echo "  If the container is given the whole USB bus, Extra Parameters must contain:  --device-cgroup-rule='c 189:* rmw'"
+      echo "  Otherwise switch the printer off and on, then check on the server with:  lsusb -d $USB_ID"
+    else
+      echo "PRINTER NOT REACHABLE: it is on the server at $node, but the container was not given that device."
+      echo "  This happens after the printer is re-plugged or power-cycled, or the server is rebooted."
+      echo "  Fix: set the container's Extra Parameters to   --device=$node   and apply (the container restarts)."
+      echo "  To confirm on the server:  lsusb -d $USB_ID   (\"Bus BBB Device DDD\" means /dev/bus/usb/BBB/DDD)"
+    fi
+  done
+  if [ -z "$found" ]; then
+    echo "PRINTER NOT FOUND: no USB device $USB_ID on the server. It is switched off or unplugged."
+    echo "  To check on the server:  lsusb -d $USB_ID   (no output means the server does not see it)"
+    echo "  Jobs sent meanwhile wait in the queue and print when it is back."
+  fi
+}
+
+# Checks the printer every 60 seconds while it is reachable and every 10
+# seconds while it is not, and logs each change of state once.
 watch_printer() {
-  local announced=0
+  local last="" diag
   while kill -0 "$CUPSD_PID" 2>/dev/null; do
-    if all_queues_exist; then
-      sync_queues
+    if sync_queues; then
+      if [ "$last" != ok ]; then
+        log "Printer is connected: $(find_uri)"
+        last=ok
+      fi
       sleep 60
     else
-      if ! sync_queues && [ "$announced" = 0 ]; then
-        log "No USB printer matching '$MATCH' yet. Waiting for it to be plugged in or switched on."
-        announced=1
+      diag="$(diagnose_usb)"
+      if [ "$diag" != "$last" ]; then
+        while IFS= read -r line; do log "$line"; done <<<"$diag"
+        last="$diag"
       fi
-      sleep 5
+      sleep 10
     fi
   done
 }
