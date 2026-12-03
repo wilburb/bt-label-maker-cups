@@ -11,7 +11,7 @@
  *   LabelType  Gap2 | Gap3 | Continuous | BlackMark
  *   Halftone   Threshold | Dither
  *   Rotate     Off | On             -> DIRECTION 0 / 1
- *   ShiftX, ShiftY  M4..M0.5, 0, P0.5..P4 (mm; moves the image on the label)
+ *   ShiftX, ShiftY  M4..M0.5, 0, P0.5..P4 (mm; moves the image right / down)
  */
 
 #include <cups/cups.h>
@@ -102,6 +102,7 @@ int main(int argc, char *argv[])
     unsigned inbytes = (width + 7) / 8, wbytes, outwidth, x, y;
     unsigned dpi_x = h.HWResolution[0] ? h.HWResolution[0] : 203;
     unsigned dpi_y = h.HWResolution[1] ? h.HWResolution[1] : 203;
+    int xoff;
     int dx = shift_dots(choice(ppd, "ShiftX", "0"), dpi_x);
     int dy = shift_dots(choice(ppd, "ShiftY", "0"), dpi_y);
     int ink_is_set = h.cupsColorSpace == CUPS_CSPACE_K; /* else W/SW: 0 = black */
@@ -109,10 +110,13 @@ int main(int argc, char *argv[])
     unsigned copies = h.NumCopies ? h.NumCopies : 1;
 
     /*
-     * A shift to the right widens the print area (SIZE and BITMAP) instead of
-     * pushing the right-hand edge of the image out of it.
+     * The printer centres the SIZE width on the print head. Moving the image
+     * sideways by dx therefore means adding 2*dx of blank print area on the
+     * side it moves away from: the area grows by 2*dx, its centre stays put,
+     * and the image ends up dx off centre. Nothing is cropped.
      */
-    outwidth = width + (dx > 0 ? (unsigned)dx : 0);
+    xoff = dx > 0 ? 2 * dx : 0;
+    outwidth = width + 2 * (unsigned)abs(dx);
     wbytes = (outwidth + 7) / 8;
     unsigned char *line, *out;
     int *err_cur = NULL, *err_next = NULL;
@@ -182,7 +186,7 @@ int main(int argc, char *argv[])
 
         if (!black)
           continue;
-        tx = (int)x + dx;
+        tx = (int)x + xoff;
         if (tx < 0 || tx >= (int)outwidth || ty < 0 || ty >= (int)height)
           continue;
         out[(size_t)ty * wbytes + (tx >> 3)] &= (unsigned char)~(0x80 >> (tx & 7));

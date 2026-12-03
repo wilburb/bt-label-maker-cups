@@ -13,6 +13,8 @@ if [ -z "$DIMS" ]; then
   exit 1
 fi
 read -r W H <<<"$DIMS"
+W="$(printf '%.0f' "$W")"
+H="$(printf '%.0f' "$H")"
 
 echo "Printing ${W} x ${H} pt test label ($SIZE) on $QUEUE"
 /opt/nelko/test/test-label.sh "$W" "$H" "$TAG" | lp -d "$QUEUE" -t "test label" "$@"

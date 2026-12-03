@@ -23,8 +23,8 @@ TSPL `BITMAP` command; no vendor code is in the image.
 |---|---|---|
 | `CUPS_ADMIN_PASSWORD` | none, required | Password for the web admin. The container refuses to start without it. |
 | `CUPS_ADMIN_USER` | `admin` | Web admin user name. |
-| `LABEL_SIZE` | unset (PPD default, 4 x 6 in) | Default label size, a PPD `PageSize` name: `w144h72` is 2 x 1 in, `w288h432` is 4 x 6 in. `Custom.WIDTHxHEIGHT` in points also works. |
-| `QUEUE_DEFAULTS` | unset | Other default options, space separated, e.g. `ShiftX=P1.5 Darkness=10`. |
+| `LABEL_SIZE` | unset (PPD default, 4 x 6 in) | Default label size, a PPD `PageSize` name: `50x25mm` fits Nelko's "2 x 1 in" roll (which measures 50 x 25 mm), `w144h72` is a true 2 x 1 in, `w288h432` is 4 x 6 in. `Custom.WIDTHxHEIGHT` in points also works. |
+| `QUEUE_DEFAULTS` | unset | Other default options, space separated, e.g. `ShiftX=P1 Darkness=10`. |
 | `QUEUE_NAME` | `Nelko_PL70e-BT` | CUPS queue name. |
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
 | `PRINTER_URI` | unset | Fixed device URI; turns off auto-detection. |
@@ -41,7 +41,7 @@ Driver options (web admin: Printers > the queue > Set Default Options, or
 
 | Option | Choices |
 |---|---|
-| `PageSize` | 2x1, 2x1.25, 2x2, 2.25x1.25, 3x2, 4x2, 4x3, 4x4, 4x6 in, 100x150 mm, custom |
+| `PageSize` | 50x25 mm, 2x1, 2x1.25, 2x2, 2.25x1.25, 3x2, 4x2, 4x3, 4x4, 4x6 in, 100x150 mm, custom |
 | `LabelType` | `Gap3` (default), `Gap2`, `Continuous`, `BlackMark` |
 | `Darkness` | `Default`, `2` to `15` (default `8`) |
 | `PrintSpeed` | `Default`, `2` to `6` in/sec (default `4`) |

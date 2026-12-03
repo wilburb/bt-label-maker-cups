@@ -29,6 +29,7 @@
 *OpenUI *PageSize/Label Size: PickOne
 *OrderDependency: 10 AnySetup *PageSize
 *DefaultPageSize: w288h432
+*PageSize 50x25mm/50 x 25 mm: "<</PageSize[141.73 70.87]/ImagingBBox null>>setpagedevice"
 *PageSize w144h72/2 x 1 in: "<</PageSize[144 72]/ImagingBBox null>>setpagedevice"
 *PageSize w144h90/2 x 1.25 in: "<</PageSize[144 90]/ImagingBBox null>>setpagedevice"
 *PageSize w144h144/2 x 2 in: "<</PageSize[144 144]/ImagingBBox null>>setpagedevice"
@@ -44,6 +45,7 @@
 *OpenUI *PageRegion/Label Size: PickOne
 *OrderDependency: 10 AnySetup *PageRegion
 *DefaultPageRegion: w288h432
+*PageRegion 50x25mm/50 x 25 mm: "<</PageSize[141.73 70.87]/ImagingBBox null>>setpagedevice"
 *PageRegion w144h72/2 x 1 in: "<</PageSize[144 72]/ImagingBBox null>>setpagedevice"
 *PageRegion w144h90/2 x 1.25 in: "<</PageSize[144 90]/ImagingBBox null>>setpagedevice"
 *PageRegion w144h144/2 x 2 in: "<</PageSize[144 144]/ImagingBBox null>>setpagedevice"
@@ -57,6 +59,7 @@
 *CloseUI: *PageRegion
 
 *DefaultImageableArea: w288h432
+*ImageableArea 50x25mm/50 x 25 mm: "0 0 141.73 70.87"
 *ImageableArea w144h72/2 x 1 in: "0 0 144 72"
 *ImageableArea w144h90/2 x 1.25 in: "0 0 144 90"
 *ImageableArea w144h144/2 x 2 in: "0 0 144 144"
@@ -69,6 +72,7 @@
 *ImageableArea w283h425/100 x 150 mm: "0 0 283 425"
 
 *DefaultPaperDimension: w288h432
+*PaperDimension 50x25mm/50 x 25 mm: "141.73 70.87"
 *PaperDimension w144h72/2 x 1 in: "144 72"
 *PaperDimension w144h90/2 x 1.25 in: "144 90"
 *PaperDimension w144h144/2 x 2 in: "144 144"
