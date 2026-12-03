@@ -28,8 +28,10 @@ TSPL `BITMAP` command; no vendor code is in the image.
 | `PRINTER_MATCH` | `PL70` | Text that picks the printer out of the USB devices CUPS finds. |
 | `PRINTER_USB_ID` | `09c6:0426` | USB vendor:product ID, used only for the "printer not found" messages in the log. |
 | `PRINTER_URI` | unset | Fixed device URI; turns off auto-detection. |
+| `CUPS_ALLOW` | `@LOCAL` | Who may print: space separated list of `@LOCAL` (the container's own subnets), addresses, networks such as `192.168.20.0/24`, or `all`. Add the other network here when phones or computers are on a different VLAN from the container. |
+| `CUPS_ADMIN_ALLOW` | `@LOCAL` | Who may reach the web admin pages (the login is still required). Same format. |
 | `AVAHI` | `auto` | `auto`, `internal` or `off`; see Discovery below. |
-| `CUPS_LOGLEVEL` | `warn` | Use `debug` to see the filter's messages in `docker logs`. |
+| `CUPS_LOGLEVEL` | `warn` | Use `debug` to see the filter's messages and every request (with the client address and result) in `docker logs`. |
 | `TZ` | `UTC` | Time zone. |
 
 Label sizes are PPD `PageSize` names: `50x25mm` fits Nelko's "2 x 1 in" roll
@@ -146,6 +148,19 @@ In both modes:
   you set. The certificate is self-signed, so the browser warns once.
   Printing and the status pages are open to the local networks; everything
   under `/admin` and every change to queues needs the login.
+
+## Clients on another VLAN
+
+Three things are needed when a phone or computer is not on the container's
+own subnet:
+
+1. mDNS has to be relayed between the networks (an mDNS reflector or
+   repeater on the router), or the printer is not discovered at all.
+2. The firewall has to allow the client network to reach the container's
+   address on TCP port 631.
+3. `CUPS_ALLOW` has to include the client network, for example
+   `@LOCAL 192.168.20.0/24`. Without it CUPS answers "forbidden"; on an
+   iPhone the printer then un-selects itself a moment after it is picked.
 
 ## Adding the printer on clients
 

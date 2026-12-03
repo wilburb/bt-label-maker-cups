@@ -34,8 +34,24 @@ if [ ! -f /etc/cups/cups-files.conf ]; then
   log "Empty /etc/cups: seeding it with the image defaults."
   cp -a /opt/nelko/cups-skel/. /etc/cups/
 fi
+# CUPS_ALLOW / CUPS_ADMIN_ALLOW: space separated list of who may print / use
+# the admin pages. Each item is @LOCAL (the container's own subnets), an
+# address, a network such as 192.168.20.0/24, or "all".
+allow_lines() {
+  local item out=""
+  for item in $1; do out+="  Allow ${item}"$'\n'; done
+  printf '%s' "${out%$'\n'}"
+}
 if [ "${CUPS_KEEP_CONF:-0}" != "1" ] || [ ! -f /etc/cups/cupsd.conf ]; then
-  sed "s/@LOGLEVEL@/${CUPS_LOGLEVEL:-warn}/" /opt/nelko/cupsd.conf > /etc/cups/cupsd.conf
+  LOGLEVEL="${CUPS_LOGLEVEL:-warn}"
+  case "$LOGLEVEL" in debug*) ACCESSLOG=all ;; *) ACCESSLOG=none ;; esac
+  CONF="$(cat /opt/nelko/cupsd.conf)"
+  CONF="${CONF//@LOGLEVEL@/$LOGLEVEL}"
+  CONF="${CONF//@ACCESSLOG@/$ACCESSLOG}"
+  CONF="${CONF//  @ALLOW_PRINT@/$(allow_lines "${CUPS_ALLOW:-@LOCAL}")}"
+  CONF="${CONF//  @ALLOW_ADMIN@/$(allow_lines "${CUPS_ADMIN_ALLOW:-@LOCAL}")}"
+  printf '%s\n' "$CONF" > /etc/cups/cupsd.conf
+  log "Printing allowed from: ${CUPS_ALLOW:-@LOCAL}. Admin allowed from: ${CUPS_ADMIN_ALLOW:-@LOCAL}."
 fi
 chown root:lp /etc/cups/cupsd.conf && chmod 640 /etc/cups/cupsd.conf
 mkdir -p /run/cups
